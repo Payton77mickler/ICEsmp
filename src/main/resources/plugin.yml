@@ -1,0 +1,40 @@
+name: ICEsmp
+main: com.icesmp.ICEsmp
+version: 5.0.0
+api-version: '1.21'
+author: ICEsmp
+description: All-in-one SMP plugin
+commands:
+  shop: {description: Open the shop}
+  sell: {description: Sell items (hand/all)}
+  ah: {description: Auction house}
+  order: {description: Orders, aliases: [orders]}
+  settings: {description: Settings menu}
+  bal: {description: Balance, aliases: [balance, money]}
+  pay: {description: Pay a player}
+  eco: {description: Economy admin}
+  ban: {description: Ban a player}
+  unban: {description: Unban a player}
+  rank: {description: Set ranks}
+  drill: {description: Give a drill}
+  crate: {description: Crates}
+  tpa: {description: Request teleport}
+  tpahere: {description: Request player to you}
+  tpaccept: {description: Accept request}
+  tpdeny: {description: Deny request}
+  tpaauto: {description: Toggle auto-accept}
+  ec: {description: Ender chest}
+  chest: {description: Personal double chest}
+  invsee: {description: View inventory}
+  ecsee: {description: View ender chest}
+  rtp: {description: Random teleport}
+  afk: {description: Toggle AFK (earns gems)}
+  sethome: {description: Set home}
+  home: {description: Go home}
+  delhome: {description: Delete home}
+  nv: {description: Night vision}
+  vanish: {description: Vanish, aliases: [v]}
+  spawnfakestash: {description: Spawn a fake stash}
+  keyall: {description: Give everyone a crate key}
+  spawners: {description: Spawner shop (gems)}
+  menu: {description: Main menu, aliases: [hub]}
