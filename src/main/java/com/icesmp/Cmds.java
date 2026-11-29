@@ -75,6 +75,7 @@ public class Cmds implements CommandExecutor, TabCompleter {
                 UUID id = uuid(a[1]);
                 String r = a[2].toLowerCase();
                 if (id == null || !ICEsmp.RANKS.containsKey(r)) return msg(s, "&cUnknown player or rank.");
+                if ((r.equals("owner") || r.equals("cowner")) && !pl.isOwner(s)) return msg(s, "&cOnly the Owner can give that rank.");
                 d.get(id).rank = r;
                 Player t = Bukkit.getPlayer(id);
                 if (t != null) pl.applyRank(t);
@@ -129,18 +130,12 @@ public class Cmds implements CommandExecutor, TabCompleter {
             }
             case "sell" -> {
                 if (a.length == 0) { pl.gui.openSell(p); return true; }
-                double total = 0;
-                if (a.length > 0 && a[0].equalsIgnoreCase("all")) {
-                    for (Material m : Gui.SHOP.keySet()) total += ICEsmp.take(p, m, ICEsmp.count(p, m)) * pl.gui.sell(m, p);
-                } else {
-                    ItemStack h = p.getInventory().getItemInMainHand();
-                    Material m = h.getType();
-                    if (!Gui.SHOP.containsKey(m) || h.hasItemMeta()) return msg(p, "&cCan't sell that. Try /sell all or /shop.");
-                    total = ICEsmp.take(p, m, h.getAmount()) * pl.gui.sell(m, p);
+                if (a[0].equalsIgnoreCase("all")) {
+                    double t1 = pl.gui.sellAll(p);
+                    return msg(p, t1 <= 0 ? "&cNothing to sell." : "&aSold everything for &f$" + ICEsmp.fmt(t1));
                 }
-                if (total <= 0) return msg(p, "&cNothing to sell.");
-                pd.money += total;
-                return msg(p, "&aSold for &f$" + ICEsmp.fmt(total));
+                double t2 = pl.gui.sellHand(p);
+                return msg(p, t2 <= 0 ? "&cCan't sell that." : "&aSold for &f$" + ICEsmp.fmt(t2));
             }
             case "order" -> {
                 if (a.length == 0) { pl.gui.openOrders(p); return true; }

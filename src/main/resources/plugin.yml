@@ -1,6 +1,6 @@
 name: ICEsmp
 main: com.icesmp.ICEsmp
-version: 5.0.0
+version: 5.2.0
 api-version: '1.21'
 author: ICEsmp
 description: All-in-one SMP plugin

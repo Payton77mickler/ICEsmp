@@ -50,19 +50,41 @@ public class Gui implements Listener {
         new Sp(EntityType.IRON_GOLEM, Material.IRON_BLOCK, "Iron Golem", 2500)
     );
 
+    public record Cat(String name, Material icon, int slot, LinkedHashMap<Material, Double> items) {}
+    public static final LinkedHashMap<String, Cat> CATS = new LinkedHashMap<>();
     public static final LinkedHashMap<Material, Double> SHOP = new LinkedHashMap<>();
+
+    private static void cat(String key, String name, Material icon, int slot, Object... kv) {
+        LinkedHashMap<Material, Double> m = new LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) m.put((Material) kv[i], ((Number) kv[i + 1]).doubleValue());
+        CATS.put(key, new Cat(name, icon, slot, m));
+        SHOP.putAll(m);
+    }
+
     static {
-        Object[][] x = {
-            {Material.COBBLESTONE, 4.0}, {Material.OAK_LOG, 8.0}, {Material.SAND, 6.0}, {Material.BREAD, 15.0},
-            {Material.COOKED_BEEF, 30.0}, {Material.ARROW, 5.0}, {Material.COAL, 20.0}, {Material.REDSTONE, 25.0},
-            {Material.LAPIS_LAZULI, 25.0}, {Material.COPPER_INGOT, 15.0}, {Material.IRON_INGOT, 60.0}, {Material.GOLD_INGOT, 100.0},
-            {Material.QUARTZ, 40.0}, {Material.OBSIDIAN, 150.0}, {Material.BLAZE_ROD, 150.0}, {Material.ENDER_PEARL, 250.0},
-            {Material.TNT, 200.0}, {Material.GOLDEN_APPLE, 400.0}, {Material.EMERALD, 400.0}, {Material.DIAMOND, 500.0},
-            {Material.EXPERIENCE_BOTTLE, 300.0}, {Material.SHULKER_SHELL, 1500.0}, {Material.SHULKER_BOX, 2500.0},
-            {Material.TOTEM_OF_UNDYING, 5000.0}, {Material.NETHERITE_SCRAP, 2500.0}, {Material.NETHERITE_INGOT, 6000.0},
-            {Material.ELYTRA, 8000.0}, {Material.BEACON, 15000.0}, {Material.ENCHANTED_GOLDEN_APPLE, 20000.0}
-        };
-        for (Object[] o : x) SHOP.put((Material) o[0], (Double) o[1]);
+        cat("gear", "&bGear", Material.DIAMOND_CHESTPLATE, 11,
+            Material.IRON_HELMET, 300, Material.IRON_CHESTPLATE, 480, Material.IRON_LEGGINGS, 420, Material.IRON_BOOTS, 240,
+            Material.IRON_SWORD, 180, Material.IRON_PICKAXE, 240, Material.DIAMOND_HELMET, 1500, Material.DIAMOND_CHESTPLATE, 2400,
+            Material.DIAMOND_LEGGINGS, 2100, Material.DIAMOND_BOOTS, 1200, Material.DIAMOND_SWORD, 1000, Material.DIAMOND_PICKAXE, 1500,
+            Material.DIAMOND_AXE, 1500, Material.DIAMOND_SHOVEL, 500, Material.SHIELD, 400, Material.BOW, 300, Material.CROSSBOW, 500,
+            Material.TOTEM_OF_UNDYING, 5000, Material.ELYTRA, 8000);
+        cat("food", "&6Food", Material.COOKED_BEEF, 12,
+            Material.APPLE, 20, Material.BREAD, 15, Material.COOKED_BEEF, 30, Material.COOKED_PORKCHOP, 30, Material.COOKED_CHICKEN, 25,
+            Material.BAKED_POTATO, 15, Material.PUMPKIN_PIE, 40, Material.GOLDEN_CARROT, 60, Material.GOLDEN_APPLE, 400,
+            Material.ENCHANTED_GOLDEN_APPLE, 20000, Material.MELON_SLICE, 5, Material.SWEET_BERRIES, 8);
+        cat("blocks", "&aBlocks", Material.GRASS_BLOCK, 13,
+            Material.COBBLESTONE, 4, Material.STONE, 5, Material.DEEPSLATE, 6, Material.OAK_LOG, 8, Material.SPRUCE_LOG, 8,
+            Material.SAND, 6, Material.GLASS, 8, Material.BRICKS, 20, Material.QUARTZ_BLOCK, 120, Material.OBSIDIAN, 150,
+            Material.END_STONE, 15, Material.NETHERRACK, 3, Material.GLOWSTONE, 60, Material.SEA_LANTERN, 80,
+            Material.WHITE_WOOL, 12, Material.PACKED_ICE, 30, Material.BLUE_ICE, 90);
+        cat("ores", "&eOres & Materials", Material.DIAMOND, 14,
+            Material.COAL, 20, Material.REDSTONE, 25, Material.LAPIS_LAZULI, 25, Material.COPPER_INGOT, 15, Material.IRON_INGOT, 60,
+            Material.GOLD_INGOT, 100, Material.QUARTZ, 40, Material.AMETHYST_SHARD, 30, Material.EMERALD, 400, Material.DIAMOND, 500,
+            Material.NETHERITE_SCRAP, 2500, Material.NETHERITE_INGOT, 6000);
+        cat("misc", "&dCombat & Utility", Material.ENDER_PEARL, 15,
+            Material.ENDER_PEARL, 250, Material.TNT, 200, Material.ARROW, 5, Material.EXPERIENCE_BOTTLE, 300, Material.BLAZE_ROD, 150,
+            Material.FIREWORK_ROCKET, 30, Material.NAME_TAG, 150, Material.HOPPER, 120, Material.ANVIL, 300, Material.ENDER_CHEST, 600,
+            Material.ENCHANTING_TABLE, 1000, Material.SHULKER_SHELL, 1500, Material.SHULKER_BOX, 2500, Material.BEACON, 15000);
     }
 
     private final ICEsmp pl;
@@ -130,70 +152,164 @@ public class Gui implements Listener {
         }
     }
 
-    // ================= SHOP =================
+    // ================= SHOP (category hub -> category -> buy screen) =================
+    private void fill(Inventory inv, Material pane) {
+        for (int i = 0; i < inv.getSize(); i++) inv.setItem(i, item(pane, " "));
+    }
+
     public void openShop(Player p) {
-        Menu m = menu("shop", 54, "Shop");
-        int i = 0;
-        for (Map.Entry<Material, Double> e : SHOP.entrySet()) {
-            if (i >= 45) break;
-            m.inv.setItem(i++, item(e.getKey(), "&f" + nice(e.getKey()),
-                "&aBuy: &f$" + fmt(e.getValue()) + " &7(L-click 1 / Shift 64)",
-                "&cSell: &f$" + fmt(sell(e.getKey(), p)) + " &7(R-click 1 / Shift all)"));
-        }
-        m.inv.setItem(45, item(Material.SPAWNER, "&dSpawners &7(gems)"));
-        m.inv.setItem(46, item(Material.WRITABLE_BOOK, "&eOrders"));
-        m.inv.setItem(47, item(Material.GOLD_BLOCK, "&6Auction House"));
-        m.inv.setItem(48, item(Material.HOPPER, "&aSell GUI"));
-        m.inv.setItem(49, item(Material.GOLD_INGOT, "&eBalance: &f$" + fmt(d.get(p.getUniqueId()).money)));
+        Menu m = menu("shop", 36, "Shop");
+        fill(m.inv, Material.BLACK_STAINED_GLASS_PANE);
+        for (Cat c : CATS.values()) m.inv.setItem(c.slot(), item(c.icon(), c.name(), "&7" + c.items().size() + " items", "&eClick to browse"));
+        m.inv.setItem(30, item(Material.HOPPER, "&a&lSell", "&7Sell anything from your inventory"));
+        m.inv.setItem(31, item(Material.GOLD_INGOT, "&eBalance: &f$" + fmt(d.get(p.getUniqueId()).money)));
+        m.inv.setItem(32, item(Material.SPAWNER, "&dSpawners &7(gems)", "&7Buy spawners with gems"));
         p.openInventory(m.inv);
     }
 
-    private void shopClick(Player p, int slot, ClickType c) {
-        switch (slot) {
-            case 45 -> { openSpawners(p); return; }
-            case 46 -> { openOrders(p); return; }
-            case 47 -> { openAh(p, 0); return; }
-            case 48 -> { openSell(p); return; }
-            default -> { }
-        }
-        List<Material> mats = new ArrayList<>(SHOP.keySet());
-        if (slot < 0 || slot >= mats.size() || slot >= 45) return;
-        Material mat = mats.get(slot);
-        double price = SHOP.get(mat);
-        Data.PD pd = d.get(p.getUniqueId());
-        if (c.isLeftClick()) {
-            int amt = c.isShiftClick() ? 64 : 1;
-            double cost = price * amt;
-            if (pd.money < cost) { say(p, "&cNot enough money."); return; }
-            pd.money -= cost;
-            give(p, new ItemStack(mat, amt));
-            say(p, "&aBought " + amt + "x " + nice(mat) + " for &f$" + fmt(cost));
-        } else if (c.isRightClick()) {
-            int amt = c.isShiftClick() ? count(p, mat) : 1;
-            int got = take(p, mat, amt);
-            if (got == 0) { say(p, "&cYou have none to sell."); return; }
-            double pay = got * sell(mat, p);
-            pd.money += pay;
-            say(p, "&aSold " + got + "x " + nice(mat) + " for &f$" + fmt(pay));
-        } else return;
-        p.getOpenInventory().getTopInventory().setItem(49, item(Material.GOLD_INGOT, "&eBalance: &f$" + fmt(pd.money)));
+    private void shopClick(Player p, int slot) {
+        if (slot == 30) { openSell(p); return; }
+        if (slot == 32) { openSpawners(p); return; }
+        for (Map.Entry<String, Cat> e : CATS.entrySet()) if (e.getValue().slot() == slot) { openCat(p, e.getKey()); return; }
     }
 
-    // ================= SELL GUI =================
+    private static final int[] INNER = innerSlots();
+    private static int[] innerSlots() {
+        int[] a = new int[28]; int k = 0;
+        for (int r = 1; r <= 4; r++) for (int c = 1; c <= 7; c++) a[k++] = r * 9 + c;
+        return a;
+    }
+
+    public void openCat(Player p, String key) {
+        Cat c = CATS.get(key);
+        Menu m = menu("shopcat", 54, "Shop - " + org.bukkit.ChatColor.stripColor(org.bukkit.ChatColor.translateAlternateColorCodes('&', c.name())));
+        m.data = key;
+        fill(m.inv, Material.BLACK_STAINED_GLASS_PANE);
+        int i = 0;
+        for (Map.Entry<Material, Double> e : c.items().entrySet()) {
+            if (i >= INNER.length) break;
+            m.inv.setItem(INNER[i++], item(e.getKey(), "&f" + nice(e.getKey()),
+                "&aPrice: &f$" + fmt(e.getValue()),
+                "&7Sells for: &f$" + fmt(e.getValue() * 0.5 * pl.rank(p.getUniqueId()).mult()),
+                "&eClick to buy"));
+        }
+        m.inv.setItem(49, item(Material.ARROW, "&cBack"));
+        m.inv.setItem(53, item(Material.GOLD_INGOT, "&eBalance: &f$" + fmt(d.get(p.getUniqueId()).money)));
+        p.openInventory(m.inv);
+    }
+
+    private void catClick(Player p, Menu m, int s) {
+        if (s == 49) { openShop(p); return; }
+        int idx = -1;
+        for (int i = 0; i < INNER.length; i++) if (INNER[i] == s) idx = i;
+        if (idx < 0) return;
+        List<Material> mats = new ArrayList<>(CATS.get(m.data).items().keySet());
+        if (idx >= mats.size()) return;
+        openBuy(p, mats.get(idx), m.data);
+    }
+
+    public void openBuy(Player p, Material mat, String cat) {
+        Draft dr = new Draft();
+        dr.mat = mat;
+        drafts.put(p.getUniqueId(), dr);
+        Menu m = menu("shopbuy", 45, "Buy " + nice(mat));
+        m.data = cat;
+        renderBuy(m, p);
+        p.openInventory(m.inv);
+    }
+
+    private static final int[] BSLOTS = {19, 20, 21, 23, 24, 25};
+    private static final int[] BDELTA = {-32, -8, -1, 1, 8, 32};
+
+    private void renderBuy(Menu m, Player p) {
+        Draft dr = drafts.get(p.getUniqueId());
+        double price = SHOP.get(dr.mat);
+        fill(m.inv, Material.BLACK_STAINED_GLASS_PANE);
+        ItemStack show = item(dr.mat, "&f" + nice(dr.mat), "&7Amount: &f" + dr.amt, "&7Each: &f$" + fmt(price), "&aTotal: &f$" + fmt(price * dr.amt));
+        show.setAmount(Math.max(1, Math.min(64, dr.amt)));
+        m.inv.setItem(13, show);
+        for (int i = 0; i < 6; i++) m.inv.setItem(BSLOTS[i], item(BDELTA[i] < 0 ? Material.RED_STAINED_GLASS_PANE : Material.LIME_STAINED_GLASS_PANE, (BDELTA[i] > 0 ? "&a+" : "&c") + BDELTA[i]));
+        m.inv.setItem(22, item(Material.PAPER, "&eAmount: &f" + dr.amt));
+        m.inv.setItem(31, item(Material.CHEST, "&bSet to a stack (64)"));
+        m.inv.setItem(38, item(Material.RED_CONCRETE, "&c&lCANCEL"));
+        m.inv.setItem(40, item(Material.GOLD_INGOT, "&eBalance: &f$" + fmt(d.get(p.getUniqueId()).money)));
+        m.inv.setItem(42, item(Material.LIME_CONCRETE, "&a&lBUY x" + dr.amt, "&7Total: &f$" + fmt(price * dr.amt)));
+    }
+
+    private void buyClick(Player p, Menu m, int s) {
+        Draft dr = drafts.get(p.getUniqueId());
+        if (dr == null || dr.mat == null) { openShop(p); return; }
+        for (int i = 0; i < 6; i++) if (s == BSLOTS[i]) { dr.amt = Math.max(1, Math.min(2304, dr.amt + BDELTA[i])); renderBuy(m, p); return; }
+        if (s == 31) { dr.amt = 64; renderBuy(m, p); return; }
+        if (s == 38) { openCat(p, m.data); return; }
+        if (s != 42) return;
+        double cost = SHOP.get(dr.mat) * dr.amt;
+        Data.PD pd = d.get(p.getUniqueId());
+        if (pd.money < cost) { say(p, "&cNot enough money."); return; }
+        pd.money -= cost;
+        int left = dr.amt, max = dr.mat.getMaxStackSize();
+        while (left > 0) { int k = Math.min(left, max); give(p, new ItemStack(dr.mat, k)); left -= k; }
+        say(p, "&aBought " + dr.amt + "x " + nice(dr.mat) + " for &f$" + fmt(cost));
+        renderBuy(m, p);
+    }
+
+    // ================= SELL (anything) =================
+    private static double guess(Material m) {
+        String n = m.name();
+        switch (m) {
+            case SPAWNER, BEDROCK, BARRIER, COMMAND_BLOCK, CHAIN_COMMAND_BLOCK, REPEATING_COMMAND_BLOCK,
+                 STRUCTURE_BLOCK, JIGSAW, LIGHT, DEBUG_STICK, KNOWLEDGE_BOOK -> { return 0; }
+            default -> { }
+        }
+        if (n.contains("NETHERITE")) return 2500;
+        if (n.contains("DIAMOND")) return 400;
+        if (n.contains("EMERALD")) return 300;
+        if (n.contains("GOLD")) return 60;
+        if (n.contains("IRON")) return 40;
+        if (n.contains("COPPER")) return 10;
+        if (n.contains("LAPIS") || n.contains("REDSTONE")) return 20;
+        if (n.contains("SHULKER_BOX")) return 1200;
+        if (n.contains("SPAWN_EGG")) return 100;
+        if (n.contains("MUSIC_DISC") || n.endsWith("_HEAD") || n.endsWith("_SKULL")) return 200;
+        return 2;
+    }
+
+    /** Value of an item stack (0 = can't be sold). Anything can be sold; shop items use 50% of the shop price. */
+    public double worth(ItemStack it, Player p) {
+        if (it == null || it.getType().isAir() || pl.isDrill(it) || pl.isKey(it)) return 0;
+        Double base = SHOP.get(it.getType());
+        double v = base != null ? base * 0.5 : guess(it.getType());
+        return v * it.getAmount() * pl.rank(p.getUniqueId()).mult();
+    }
+
     public void openSell(Player p) {
         Menu m = menu("sell", 54, "Sell - put items in, close to sell");
         for (int i = 45; i < 54; i++) m.inv.setItem(i, item(Material.GRAY_STAINED_GLASS_PANE, " "));
-        m.inv.setItem(47, item(Material.PAPER, "&eHow it works", "&7Put sellable items above", "&7and close this menu to sell."));
-        m.inv.setItem(49, item(Material.EMERALD, "&a&lSELL ALL", "&7Click to sell every sellable", "&7item in your inventory"));
+        m.inv.setItem(47, item(Material.PAPER, "&eHow it works", "&7Put ANY items above", "&7and close this menu to sell."));
+        m.inv.setItem(49, item(Material.EMERALD, "&a&lSELL ALL", "&7Sells your whole inventory", "&7(hotbar, armor & offhand are safe)"));
         m.inv.setItem(51, item(Material.GOLD_INGOT, "&eBalance: &f$" + fmt(d.get(p.getUniqueId()).money)));
         p.openInventory(m.inv);
     }
 
     public double sellAll(Player p) {
         double total = 0;
-        for (Material mt : SHOP.keySet()) total += take(p, mt, count(p, mt)) * sell(mt, p);
+        ItemStack[] c = p.getInventory().getStorageContents();
+        for (int i = 9; i < c.length; i++) {
+            double v = worth(c[i], p);
+            if (v > 0) { total += v; c[i] = null; }
+        }
+        p.getInventory().setStorageContents(c);
         d.get(p.getUniqueId()).money += total;
         return total;
+    }
+
+    public double sellHand(Player p) {
+        ItemStack h = p.getInventory().getItemInMainHand();
+        double v = worth(h, p);
+        if (v <= 0) return 0;
+        p.getInventory().setItemInMainHand(null);
+        d.get(p.getUniqueId()).money += v;
+        return v;
     }
 
     private void sellAllButton(Player p) {
@@ -627,8 +743,8 @@ public class Gui implements Listener {
                 for (int i = 0; i < 45; i++) {
                     ItemStack it = e.getInventory().getItem(i);
                     if (it == null || it.getType().isAir()) continue;
-                    if (SHOP.containsKey(it.getType()) && !it.hasItemMeta()) total += it.getAmount() * sell(it.getType(), p);
-                    else give(p, it);
+                    double v = worth(it, p);
+                    if (v > 0) total += v; else give(p, it);
                 }
                 if (total > 0) { d.get(p.getUniqueId()).money += total; say(p, "&aSold for &f$" + fmt(total)); }
             }
@@ -659,7 +775,9 @@ public class Gui implements Listener {
         int s = e.getRawSlot();
         switch (t) {
             case "hub" -> hubClick(p, s);
-            case "shop" -> shopClick(p, s, e.getClick());
+            case "shop" -> shopClick(p, s);
+            case "shopcat" -> catClick(p, m, s);
+            case "shopbuy" -> buyClick(p, m, s);
             case "ah" -> ahClick(p, m, s);
             case "ahsell", "ordercreate" -> draftClick(p, m, s);
             case "orders" -> orderClick(p, m, s);
@@ -676,6 +794,8 @@ public class Gui implements Listener {
                 int i = s - 10;
                 List<RankList.R> all = RankList.all();
                 if (i >= 0 && i < all.size() && pl.admin(p)) {
+                    String rk = all.get(i).key();
+                    if ((rk.equals("owner") || rk.equals("cowner")) && !pl.isOwner(p)) { say(p, "&cOnly the Owner can give that rank."); return; }
                     UUID id = UUID.fromString(m.data);
                     d.get(id).rank = all.get(i).key();
                     Player t2 = Bukkit.getPlayer(id);

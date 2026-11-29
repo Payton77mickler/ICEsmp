@@ -33,6 +33,7 @@ public class ICEsmp extends JavaPlugin {
         RANKS.put("default", new Rank("default", "", "&7Member", 1.0, false));
         RANKS.put("media", new Rank("media", "&d[Media] ", "&dMedia", 1.5, false));
         RANKS.put("helper", new Rank("helper", "&a[Helper] ", "&aHelper", 1.75, true));
+        RANKS.put("cowner", new Rank("cowner", "&4[Co-Owner] ", "&4Co-Owner", 1.9, true));
         RANKS.put("owner", new Rank("owner", "&c[Owner] ", "&cOwner", 2.0, true));
     }
 
@@ -55,6 +56,7 @@ public class ICEsmp extends JavaPlugin {
         gui = new Gui(this);
         getServer().getPluginManager().registerEvents(gui, this);
         getServer().getPluginManager().registerEvents(new Events(this), this);
+        getServer().getPluginManager().registerEvents(new Combat(this), this);
         Cmds cmds = new Cmds(this);
         for (String n : Cmds.NAMES) {
             PluginCommand pc = getCommand(n);
@@ -80,6 +82,11 @@ public class ICEsmp extends JavaPlugin {
     }
 
     public boolean admin(CommandSender s) {
+        return s.isOp() || (s instanceof Player p && (rank(p.getUniqueId()).key().equals("owner") || rank(p.getUniqueId()).key().equals("cowner")));
+    }
+
+    /** Only op / Owner can hand out Owner and Co-Owner. */
+    public boolean isOwner(CommandSender s) {
         return s.isOp() || (s instanceof Player p && rank(p.getUniqueId()).key().equals("owner"));
     }
 
