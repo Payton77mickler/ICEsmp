@@ -39,6 +39,7 @@ public class ICEsmp extends JavaPlugin {
 
     public Data data;
     public Gui gui;
+    public Combat combat;
     public NamespacedKey drillKey, keyKey;
     public final Set<UUID> vanished = new HashSet<>();
     public final Set<UUID> afk = new HashSet<>();
@@ -56,7 +57,8 @@ public class ICEsmp extends JavaPlugin {
         gui = new Gui(this);
         getServer().getPluginManager().registerEvents(gui, this);
         getServer().getPluginManager().registerEvents(new Events(this), this);
-        getServer().getPluginManager().registerEvents(new Combat(this), this);
+        combat = new Combat(this);
+        getServer().getPluginManager().registerEvents(combat, this);
         Cmds cmds = new Cmds(this);
         for (String n : Cmds.NAMES) {
             PluginCommand pc = getCommand(n);

@@ -1,6 +1,6 @@
 name: ICEsmp
 main: com.icesmp.ICEsmp
-version: 5.2.0
+version: 5.4.0
 api-version: '1.21'
 author: ICEsmp
 description: All-in-one SMP plugin
@@ -38,3 +38,6 @@ commands:
   keyall: {description: Give everyone a crate key}
   spawners: {description: Spawner shop (gems)}
   menu: {description: Main menu, aliases: [hub]}
+  spawn: {description: Teleport to spawn}
+  spawncreate: {description: Build the spawn here (staff)}
+  setspawn: {description: Set spawn to your location (staff)}

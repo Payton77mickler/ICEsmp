@@ -21,7 +21,7 @@ public class Cmds implements CommandExecutor, TabCompleter {
     public static final String[] NAMES = {
         "shop", "sell", "ah", "order", "settings", "bal", "pay", "eco", "ban", "unban", "rank", "drill", "crate",
         "tpa", "tpahere", "tpaccept", "tpdeny", "tpaauto", "ec", "chest", "invsee", "ecsee", "rtp", "afk",
-        "sethome", "home", "delhome", "nv", "vanish", "spawnfakestash", "keyall", "spawners", "menu"
+        "sethome", "home", "delhome", "nv", "vanish", "spawnfakestash", "keyall", "spawners", "menu", "spawn", "spawncreate", "setspawn"
     };
 
     private record Req(UUID from, boolean here, long time) {}
@@ -294,14 +294,14 @@ public class Cmds implements CommandExecutor, TabCompleter {
             }
 
             // ----- utility -----
-            case "ec" -> p.openInventory(p.getEnderChest());
+            case "ec" -> pl.gui.openEnder(p, id);
             case "chest" -> pl.gui.openChest(p);
             case "invsee", "ecsee" -> {
                 if (!pl.staff(p)) return no(p);
                 if (a.length == 0) { pl.gui.openPicker(p, n, 0); return true; }
                 Player t = a.length > 0 ? Bukkit.getPlayerExact(a[0]) : null;
                 if (t == null) return msg(p, "&cPlayer not found.");
-                p.openInventory(n.equals("invsee") ? t.getInventory() : t.getEnderChest());
+                if (n.equals("invsee")) p.openInventory(t.getInventory()); else pl.gui.openEnder(p, t.getUniqueId());
             }
             case "afk" -> {
                 if (pl.afk.remove(id)) return msg(p, "&7You are no longer AFK.");
@@ -344,6 +344,28 @@ public class Cmds implements CommandExecutor, TabCompleter {
                 Integer amt = a.length > 0 ? num(a[0]) : Integer.valueOf(1);
                 if (amt == null || amt <= 0 || amt > 64) return msg(p, "&cUsage: /keyall [amount 1-64]");
                 pl.keyAll(amt, "&7by " + p.getName());
+            }
+            case "spawn" -> {
+                if (pl.data.spawn == null) return msg(p, "&cSpawn isn't set yet. Staff: /spawncreate or /setspawn");
+                p.teleportAsync(pl.data.spawn);
+                return msg(p, "&aTeleporting to spawn...");
+            }
+            case "setspawn" -> {
+                if (!pl.staff(p)) return no(p);
+                pl.data.spawn = p.getLocation();
+                p.getWorld().setSpawnLocation(p.getLocation());
+                return msg(p, "&aSpawn set here.");
+            }
+            case "spawncreate" -> {
+                if (!pl.staff(p)) return no(p);
+                msg(p, "&eBuilding spawn north of you... stay close, takes ~20 seconds.");
+                SpawnBuilder sb = new SpawnBuilder(p.getLocation());
+                sb.start(pl, () -> {
+                    Location sp = sb.spawnPoint();
+                    pl.data.spawn = sp;
+                    sp.getWorld().setSpawnLocation(sp);
+                    p.sendMessage(LS.deserialize("&aSpawn built! Use &f/spawn &ato come back."));
+                });
             }
             case "spawners" -> pl.gui.openSpawners(p);
             case "menu" -> pl.gui.openHub(p);

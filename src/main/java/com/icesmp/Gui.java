@@ -144,7 +144,7 @@ public class Gui implements Listener {
             case 20 -> openPicker(p, "tpahere", 0);
             case 21 -> openPicker(p, "pay", 0);
             case 22 -> openChest(p);
-            case 23 -> { p.closeInventory(); later(() -> p.openInventory(p.getEnderChest())); }
+            case 23 -> openEnder(p, p.getUniqueId());
             case 24 -> { p.closeInventory(); pl.rtp(p, 10); }
             case 25 -> { boolean on = pl.toggleNv(p); say(p, "&eNight vision: " + (on ? "&aON" : "&cOFF")); }
             case 28 -> { p.closeInventory(); later(() -> p.performCommand("afk")); }
@@ -720,6 +720,22 @@ public class Gui implements Listener {
         p.openInventory(m.inv);
     }
 
+    /** Double-chest (54 slot) ender chest. Existing vanilla ender chest items are moved in on first open. */
+    public void openEnder(Player viewer, UUID owner) {
+        Data.PD pd = d.get(owner);
+        Player op = Bukkit.getPlayer(owner);
+        if (!pd.enderMigrated && op != null) {
+            ItemStack[] old = op.getEnderChest().getContents();
+            for (int i = 0; i < old.length && i < 54; i++) if (old[i] != null) pd.ender[i] = old[i];
+            op.getEnderChest().clear();
+            pd.enderMigrated = true;
+        }
+        Menu m = menu("ender", 54, "Ender Chest");
+        m.data = owner.toString();
+        m.inv.setContents(pd.ender.clone());
+        viewer.openInventory(m.inv);
+    }
+
     public void openCrateLoot(Player p) {
         Menu m = menu("crateloot", 54, "Crate Loot - put items in, close to save");
         int i = 0;
@@ -732,6 +748,7 @@ public class Gui implements Listener {
         if (!(e.getInventory().getHolder(false) instanceof Menu m) || !(e.getPlayer() instanceof Player p)) return;
         switch (m.type) {
             case "chest" -> d.get(p.getUniqueId()).chest = e.getInventory().getContents().clone();
+            case "ender" -> d.get(UUID.fromString(m.data)).ender = e.getInventory().getContents().clone();
             case "crateloot" -> {
                 if (!pl.staff(p)) return;
                 d.crateLoot.clear();
@@ -758,7 +775,7 @@ public class Gui implements Listener {
         if (!(e.getInventory().getHolder(false) instanceof Menu m)) return;
         if (!(e.getWhoClicked() instanceof Player p)) return;
         String t = m.type;
-        if (t.equals("chest")) return;
+        if (t.equals("chest") || t.equals("ender")) return;
         if (t.equals("crateloot")) { if (!pl.staff(p)) e.setCancelled(true); return; }
         boolean top = e.getClickedInventory() == e.getInventory();
         if (t.equals("sell")) {
@@ -812,7 +829,7 @@ public class Gui implements Listener {
     @EventHandler
     public void onDrag(InventoryDragEvent e) {
         if (!(e.getInventory().getHolder(false) instanceof Menu m)) return;
-        if (m.type.equals("chest") || m.type.equals("crateloot")) return;
+        if (m.type.equals("chest") || m.type.equals("crateloot") || m.type.equals("ender")) return;
         if (m.type.equals("sell")) { for (int sl : e.getRawSlots()) if (sl >= 45 && sl < 54) { e.setCancelled(true); return; } return; }
         e.setCancelled(true);
     }

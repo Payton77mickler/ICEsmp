@@ -18,6 +18,8 @@ public class Data {
         public boolean tpaAuto, scoreboard = true;
         public Map<String, Location> homes = new LinkedHashMap<>();
         public ItemStack[] chest = new ItemStack[54];
+        public ItemStack[] ender = new ItemStack[54];
+        public boolean enderMigrated;
     }
 
     public static class Listing {
@@ -34,6 +36,7 @@ public class Data {
     public final Map<Integer, Order> orders = new LinkedHashMap<>();
     public final List<Location> crates = new ArrayList<>();
     public final List<ItemStack> crateLoot = new ArrayList<>();
+    public Location spawn;
     public boolean mobs = true;
     public int nextId = 1;
     private final File file;
@@ -45,6 +48,7 @@ public class Data {
     public void load() {
         YamlConfiguration c = YamlConfiguration.loadConfiguration(file);
         mobs = c.getBoolean("mobs", true);
+        spawn = c.getLocation("spawn");
         nextId = c.getInt("nextId", 1);
         ConfigurationSection ps = c.getConfigurationSection("players");
         if (ps != null) for (String k : ps.getKeys(false)) {
@@ -61,6 +65,11 @@ public class Data {
             p.scoreboard = s.getBoolean("scoreboard", true);
             ConfigurationSection h = s.getConfigurationSection("homes");
             if (h != null) for (String n : h.getKeys(false)) { Location l = h.getLocation(n); if (l != null) p.homes.put(n, l); }
+            p.enderMigrated = s.getBoolean("enderMigrated");
+            ConfigurationSection en = s.getConfigurationSection("ender");
+            if (en != null) for (String n : en.getKeys(false)) {
+                try { int slot = Integer.parseInt(n); ItemStack it = en.getItemStack(n); if (it != null && slot >= 0 && slot < 54) p.ender[slot] = it; } catch (NumberFormatException ignored) {}
+            }
             ConfigurationSection ch = s.getConfigurationSection("chest");
             if (ch != null) for (String n : ch.getKeys(false)) {
                 try { int slot = Integer.parseInt(n); ItemStack it = ch.getItemStack(n); if (it != null && slot >= 0 && slot < 54) p.chest[slot] = it; } catch (NumberFormatException ignored) {}
@@ -101,6 +110,7 @@ public class Data {
     public void save() {
         YamlConfiguration c = new YamlConfiguration();
         c.set("mobs", mobs);
+        if (spawn != null) c.set("spawn", spawn);
         c.set("nextId", nextId);
         for (Map.Entry<UUID, PD> e : players.entrySet()) {
             String b = "players." + e.getKey() + ".";
@@ -110,6 +120,8 @@ public class Data {
             c.set(b + "tpaAuto", p.tpaAuto); c.set(b + "scoreboard", p.scoreboard);
             for (Map.Entry<String, Location> h : p.homes.entrySet()) c.set(b + "homes." + h.getKey(), h.getValue());
             for (int i = 0; i < p.chest.length; i++) if (p.chest[i] != null) c.set(b + "chest." + i, p.chest[i]);
+            c.set(b + "enderMigrated", p.enderMigrated);
+            for (int i = 0; i < p.ender.length; i++) if (p.ender[i] != null) c.set(b + "ender." + i, p.ender[i]);
         }
         for (Listing l : ah.values()) {
             String b = "ah." + l.id + ".";

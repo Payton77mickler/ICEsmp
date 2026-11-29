@@ -16,6 +16,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffectType;
@@ -38,7 +39,13 @@ public class Events implements Listener {
         pl.data.get(p.getUniqueId());
         pl.lastMove.put(p.getUniqueId(), System.currentTimeMillis());
         pl.applyRank(p);
+        if (!p.hasPlayedBefore() && pl.data.spawn != null) p.teleportAsync(pl.data.spawn);
         if (!pl.staff(p)) for (UUID v : pl.vanished) { Player vp = Bukkit.getPlayer(v); if (vp != null) p.hidePlayer(pl, vp); }
+    }
+
+    @EventHandler
+    public void onRespawn(PlayerRespawnEvent e) {
+        if (pl.data.spawn != null && !e.isBedSpawn() && !e.isAnchorSpawn()) e.setRespawnLocation(pl.data.spawn);
     }
 
     @EventHandler
@@ -104,7 +111,18 @@ public class Events implements Listener {
     public void onInteract(PlayerInteractEvent e) {
         if (e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         Block b = e.getClickedBlock();
-        if (b == null || !pl.isCrate(b)) return;
+        if (b == null) return;
+        if (!pl.isCrate(b)) {
+            if (b.getType() == Material.ENDER_CHEST) {
+                Player ep = e.getPlayer();
+                if (ep.isSneaking() && !ep.getInventory().getItemInMainHand().getType().isAir()) return;
+                e.setCancelled(true);
+                if (e.getHand() != EquipmentSlot.HAND) return;
+                if (pl.combat != null && pl.combat.inCombat(ep)) { ep.sendMessage(LS.deserialize("&cYou can't open that while in combat.")); return; }
+                pl.gui.openEnder(ep, ep.getUniqueId());
+            }
+            return;
+        }
         e.setCancelled(true);
         if (e.getHand() != EquipmentSlot.HAND) return;
         Player p = e.getPlayer();
