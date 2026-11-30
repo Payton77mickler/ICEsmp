@@ -53,6 +53,7 @@ public class Gui implements Listener {
     public record Cat(String name, Material icon, int slot, LinkedHashMap<Material, Double> items) {}
     public static final LinkedHashMap<String, Cat> CATS = new LinkedHashMap<>();
     public static final LinkedHashMap<Material, Double> SHOP = new LinkedHashMap<>();
+    public static final Map<Material, Double> SELL_ONLY = new HashMap<>();
 
     private static void cat(String key, String name, Material icon, int slot, Object... kv) {
         LinkedHashMap<Material, Double> m = new LinkedHashMap<>();
@@ -62,29 +63,32 @@ public class Gui implements Listener {
     }
 
     static {
-        cat("gear", "&bGear", Material.DIAMOND_CHESTPLATE, 11,
+        cat("gear", "&bGear", Material.DIAMOND_CHESTPLATE, 10,
             Material.IRON_HELMET, 300, Material.IRON_CHESTPLATE, 480, Material.IRON_LEGGINGS, 420, Material.IRON_BOOTS, 240,
             Material.IRON_SWORD, 180, Material.IRON_PICKAXE, 240, Material.DIAMOND_HELMET, 1500, Material.DIAMOND_CHESTPLATE, 2400,
             Material.DIAMOND_LEGGINGS, 2100, Material.DIAMOND_BOOTS, 1200, Material.DIAMOND_SWORD, 1000, Material.DIAMOND_PICKAXE, 1500,
-            Material.DIAMOND_AXE, 1500, Material.DIAMOND_SHOVEL, 500, Material.SHIELD, 400, Material.BOW, 300, Material.CROSSBOW, 500,
-            Material.TOTEM_OF_UNDYING, 5000, Material.ELYTRA, 8000);
+            Material.DIAMOND_AXE, 1500, Material.DIAMOND_SHOVEL, 500, Material.SHIELD, 400, Material.BOW, 300, Material.CROSSBOW, 500);
         cat("food", "&6Food", Material.COOKED_BEEF, 12,
             Material.APPLE, 20, Material.BREAD, 15, Material.COOKED_BEEF, 30, Material.COOKED_PORKCHOP, 30, Material.COOKED_CHICKEN, 25,
             Material.BAKED_POTATO, 15, Material.PUMPKIN_PIE, 40, Material.GOLDEN_CARROT, 60, Material.GOLDEN_APPLE, 400,
-            Material.ENCHANTED_GOLDEN_APPLE, 20000, Material.MELON_SLICE, 5, Material.SWEET_BERRIES, 8);
-        cat("blocks", "&aBlocks", Material.GRASS_BLOCK, 13,
+            Material.MELON_SLICE, 5, Material.SWEET_BERRIES, 8);
+        cat("blocks", "&aBlocks", Material.GRASS_BLOCK, 14,
             Material.COBBLESTONE, 4, Material.STONE, 5, Material.DEEPSLATE, 6, Material.OAK_LOG, 8, Material.SPRUCE_LOG, 8,
             Material.SAND, 6, Material.GLASS, 8, Material.BRICKS, 20, Material.QUARTZ_BLOCK, 120, Material.OBSIDIAN, 150,
             Material.END_STONE, 15, Material.NETHERRACK, 3, Material.GLOWSTONE, 60, Material.SEA_LANTERN, 80,
             Material.WHITE_WOOL, 12, Material.PACKED_ICE, 30, Material.BLUE_ICE, 90);
-        cat("ores", "&eOres & Materials", Material.DIAMOND, 14,
+        // not for sale anymore, but still sellable (base price; sell value is 50%)
+        Object[] sellOnly = {
             Material.COAL, 20, Material.REDSTONE, 25, Material.LAPIS_LAZULI, 25, Material.COPPER_INGOT, 15, Material.IRON_INGOT, 60,
             Material.GOLD_INGOT, 100, Material.QUARTZ, 40, Material.AMETHYST_SHARD, 30, Material.EMERALD, 400, Material.DIAMOND, 500,
-            Material.NETHERITE_SCRAP, 2500, Material.NETHERITE_INGOT, 6000);
-        cat("misc", "&dCombat & Utility", Material.ENDER_PEARL, 15,
+            Material.NETHERITE_SCRAP, 2500, Material.NETHERITE_INGOT, 6000, Material.ENCHANTED_GOLDEN_APPLE, 20000,
+            Material.ELYTRA, 8000, Material.TOTEM_OF_UNDYING, 5000, Material.BEACON, 15000
+        };
+        for (int i = 0; i < sellOnly.length; i += 2) SELL_ONLY.put((Material) sellOnly[i], ((Number) sellOnly[i + 1]).doubleValue());
+        cat("misc", "&dCombat & Utility", Material.ENDER_PEARL, 16,
             Material.ENDER_PEARL, 250, Material.TNT, 200, Material.ARROW, 5, Material.EXPERIENCE_BOTTLE, 300, Material.BLAZE_ROD, 150,
             Material.FIREWORK_ROCKET, 30, Material.NAME_TAG, 150, Material.HOPPER, 120, Material.ANVIL, 300, Material.ENDER_CHEST, 600,
-            Material.ENCHANTING_TABLE, 1000, Material.SHULKER_SHELL, 1500, Material.SHULKER_BOX, 2500, Material.BEACON, 15000);
+            Material.ENCHANTING_TABLE, 1000, Material.SHULKER_SHELL, 1500, Material.SHULKER_BOX, 2500);
     }
 
     private final ICEsmp pl;
@@ -128,6 +132,8 @@ public class Gui implements Listener {
         m.inv.setItem(24, item(Material.COMPASS, "&bRandom Teleport"));
         m.inv.setItem(25, item(Material.GOLDEN_CARROT, "&eNight Vision"));
         m.inv.setItem(28, item(Material.CLOCK, "&7Toggle AFK &8(+5 gems / 30s)"));
+        m.inv.setItem(29, item(Material.NETHER_STAR, "&6Leaderboards"));
+        m.inv.setItem(30, item(Material.ENDER_CHEST, "&eCrates"));
         p.openInventory(m.inv);
     }
 
@@ -148,6 +154,8 @@ public class Gui implements Listener {
             case 24 -> { p.closeInventory(); pl.rtp(p, 10); }
             case 25 -> { boolean on = pl.toggleNv(p); say(p, "&eNight vision: " + (on ? "&aON" : "&cOFF")); }
             case 28 -> { p.closeInventory(); later(() -> p.performCommand("afk")); }
+            case 29 -> openTop(p);
+            case 30 -> openCrates(p);
             default -> { }
         }
     }
@@ -278,6 +286,7 @@ public class Gui implements Listener {
     public double worth(ItemStack it, Player p) {
         if (it == null || it.getType().isAir() || pl.isDrill(it) || pl.isKey(it)) return 0;
         Double base = SHOP.get(it.getType());
+        if (base == null) base = SELL_ONLY.get(it.getType());
         double v = base != null ? base * 0.5 : guess(it.getType());
         return v * it.getAmount() * pl.rank(p.getUniqueId()).mult();
     }
@@ -736,10 +745,97 @@ public class Gui implements Listener {
         viewer.openInventory(m.inv);
     }
 
-    public void openCrateLoot(Player p) {
-        Menu m = menu("crateloot", 54, "Crate Loot - put items in, close to save");
+
+    // ================= CRATES (GUI) =================
+    public void openCrates(Player p) {
+        Menu m = menu("crates", 27, "Crates");
+        int[] sl = {10, 11, 12, 13, 14, 15, 16};
+        List<String> names = new ArrayList<>();
+        for (Data.Crate c : d.crateTypes.values()) {
+            if (names.size() >= 7) break;
+            m.inv.setItem(sl[names.size()], item(Material.ENDER_CHEST, c.color + "&l" + cap(c.name) + " Crate",
+                "&dKey: &f" + c.price + " gems", "&eLeft-click: preview rewards", "&aRight-click: buy a key"));
+            names.add(c.name);
+        }
+        m.data = String.join(",", names);
+        m.inv.setItem(22, item(Material.NETHER_STAR, "&dYour gems: &f" + d.get(p.getUniqueId()).gems));
+        p.openInventory(m.inv);
+    }
+
+    private void crateClick(Player p, Menu m, int s, ClickType c) {
+        int idx = s - 10;
+        String[] names = m.data.isEmpty() ? new String[0] : m.data.split(",");
+        if (idx < 0 || idx >= names.length) return;
+        Data.Crate cr = d.crateTypes.get(names[idx]);
+        if (cr == null) return;
+        if (c.isRightClick()) {
+            Data.PD pd = d.get(p.getUniqueId());
+            if (pd.gems < cr.price) { say(p, "&cA " + cap(cr.name) + " key costs &f" + cr.price + " &cgems."); return; }
+            pd.gems -= cr.price;
+            give(p, pl.crateKey(cr.name, 1));
+            say(p, "&aBought a " + cap(cr.name) + " key for &d" + cr.price + " gems&a.");
+            m.inv.setItem(22, item(Material.NETHER_STAR, "&dYour gems: &f" + pd.gems));
+        } else openCratePreview(p, cr.name);
+    }
+
+    public void openCratePreview(Player p, String name) {
+        Data.Crate cr = d.crateTypes.get(name);
+        if (cr == null) return;
+        Menu m = menu("cratepreview", 54, cap(name) + " Crate Rewards");
+        m.data = name;
+        if (cr.loot.isEmpty()) m.inv.setItem(22, item(Material.PAPER, "&eDefault rewards", "&7Money, gems, diamonds, drills,", "&7golden apples & netherite", "&7(x" + cr.mult + " reward size)"));
         int i = 0;
-        for (ItemStack it : d.crateLoot) if (i < 54) m.inv.setItem(i++, it.clone());
+        for (ItemStack it : cr.loot) if (i < 45) m.inv.setItem(i++, it.clone());
+        m.inv.setItem(49, item(Material.ARROW, "&cBack"));
+        p.openInventory(m.inv);
+    }
+
+    public void openCrateLoot(Player p, String name) {
+        Data.Crate cr = d.crateTypes.get(name);
+        if (cr == null) return;
+        Menu m = menu("crateloot", 54, cap(name) + " Loot - close to save");
+        m.data = name;
+        int i = 0;
+        for (ItemStack it : cr.loot) if (i < 54) m.inv.setItem(i++, it.clone());
+        p.openInventory(m.inv);
+    }
+
+    // ================= LEADERBOARDS (GUI) =================
+    private static final Material[] TOP_ICONS = {Material.DIAMOND_SWORD, Material.SKELETON_SKULL, Material.GOLD_INGOT, Material.NETHER_STAR, Material.CLOCK};
+
+    public void openTop(Player p) {
+        Menu m = menu("top", 27, "Leaderboards");
+        int i = 0;
+        for (Map.Entry<String, String> e : Boards.TITLES.entrySet()) {
+            m.inv.setItem(10 + i, item(TOP_ICONS[i], e.getValue(), "&eClick to view top 10"));
+            i++;
+        }
+        p.openInventory(m.inv);
+    }
+
+    private void topClick(Player p, int s) {
+        int idx = s - 10;
+        List<String> keys = new ArrayList<>(Boards.TITLES.keySet());
+        if (idx >= 0 && idx < keys.size()) openTopList(p, keys.get(idx));
+    }
+
+    public void openTopList(Player p, String stat) {
+        Menu m = menu("toplist", 27, "Top " + cap(stat));
+        int[] sl = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21};
+        List<Map.Entry<UUID, Data.PD>> top = pl.lbs.top(stat, 10);
+        for (int i = 0; i < top.size(); i++) {
+            UUID id = top.get(i).getKey();
+            Data.PD pd = top.get(i).getValue();
+            ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+            SkullMeta sm = (SkullMeta) head.getItemMeta();
+            sm.setOwningPlayer(Bukkit.getOfflinePlayer(id));
+            sm.displayName(deco("&6#" + (i + 1) + " &f" + pl.lbs.nameOf(id, pd)));
+            sm.lore(List.of(deco(Boards.show(pd, stat))));
+            head.setItemMeta(sm);
+            m.inv.setItem(sl[i], head);
+        }
+        if (top.isEmpty()) m.inv.setItem(13, item(Material.BARRIER, "&7No data yet"));
+        m.inv.setItem(22, item(Material.ARROW, "&cBack"));
         p.openInventory(m.inv);
     }
 
@@ -750,10 +846,11 @@ public class Gui implements Listener {
             case "chest" -> d.get(p.getUniqueId()).chest = e.getInventory().getContents().clone();
             case "ender" -> d.get(UUID.fromString(m.data)).ender = e.getInventory().getContents().clone();
             case "crateloot" -> {
-                if (!pl.staff(p)) return;
-                d.crateLoot.clear();
-                for (ItemStack it : e.getInventory().getContents()) if (it != null && !it.getType().isAir()) d.crateLoot.add(it.clone());
-                say(p, "&aCrate loot saved (" + d.crateLoot.size() + " items). Empty = default rewards.");
+                Data.Crate cr = d.crateTypes.get(m.data);
+                if (cr == null || !pl.staff(p)) return;
+                cr.loot.clear();
+                for (ItemStack it : e.getInventory().getContents()) if (it != null && !it.getType().isAir()) cr.loot.add(it.clone());
+                say(p, "&a" + cap(cr.name) + " crate loot saved (" + cr.loot.size() + " items). Empty = default rewards.");
             }
             case "sell" -> {
                 double total = 0;
@@ -822,6 +919,10 @@ public class Gui implements Listener {
                 }
             }
             case "settings" -> settingsClick(p, s);
+            case "crates" -> crateClick(p, m, s, e.getClick());
+            case "cratepreview" -> { if (s == 49) openCrates(p); }
+            case "top" -> topClick(p, s);
+            case "toplist" -> { if (s == 22) openTop(p); }
             default -> { }
         }
     }

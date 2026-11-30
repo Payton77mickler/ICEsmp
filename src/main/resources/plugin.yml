@@ -1,6 +1,6 @@
 name: ICEsmp
 main: com.icesmp.ICEsmp
-version: 5.4.0
+version: 5.7.0
 api-version: '1.21'
 author: ICEsmp
 description: All-in-one SMP plugin
@@ -41,3 +41,5 @@ commands:
   spawn: {description: Teleport to spawn}
   spawncreate: {description: Build the spawn here (staff)}
   setspawn: {description: Set spawn to your location (staff)}
+  leaderboard: {description: Place leaderboard holograms (staff), aliases: [lb]}
+  top: {description: Leaderboards GUI, aliases: [leaderboards]}

@@ -10,6 +10,12 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockBurnEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
+import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -36,7 +42,7 @@ public class Events implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
-        pl.data.get(p.getUniqueId());
+        pl.data.get(p.getUniqueId()).name = p.getName();
         pl.lastMove.put(p.getUniqueId(), System.currentTimeMillis());
         pl.applyRank(p);
         if (!p.hasPlayedBefore() && pl.data.spawn != null) p.teleportAsync(pl.data.spawn);
@@ -81,10 +87,36 @@ public class Events implements Listener {
         if (!pl.data.mobs && e.getSpawnReason() == CreatureSpawnEvent.SpawnReason.NATURAL) e.setCancelled(true);
     }
 
+    // ---------- spawn protection: only op / Owner / Co-Owner can build ----------
+    private boolean blocked(Player p, Location l) {
+        if (!pl.inSpawn(l) || pl.admin(p)) return false;
+        p.sendMessage(LS.deserialize("&cYou can't build at spawn."));
+        return true;
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPlace(BlockPlaceEvent e) { if (blocked(e.getPlayer(), e.getBlock().getLocation())) e.setCancelled(true); }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBucketEmpty(PlayerBucketEmptyEvent e) { if (blocked(e.getPlayer(), e.getBlock().getLocation())) e.setCancelled(true); }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBucketFill(PlayerBucketFillEvent e) { if (blocked(e.getPlayer(), e.getBlock().getLocation())) e.setCancelled(true); }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onExplode(EntityExplodeEvent e) { e.blockList().removeIf(b -> pl.inSpawn(b.getLocation())); }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockExplode(BlockExplodeEvent e) { e.blockList().removeIf(b -> pl.inSpawn(b.getLocation())); }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBurn(BlockBurnEvent e) { if (pl.inSpawn(e.getBlock().getLocation())) e.setCancelled(true); }
+
     // ---------- drill (3x3) + crate protection ----------
     @EventHandler(ignoreCancelled = true)
     public void onBreak(BlockBreakEvent e) {
         Block b = e.getBlock();
+        if (blocked(e.getPlayer(), b.getLocation())) { e.setCancelled(true); return; }
         if (pl.isCrate(b)) { e.setCancelled(true); return; }
         Player p = e.getPlayer();
         ItemStack tool = p.getInventory().getItemInMainHand();
@@ -101,6 +133,7 @@ public class Events implements Listener {
                 };
                 Material m = t.getType();
                 if (m.isAir() || t.isLiquid() || m.getHardness() < 0 || pl.isCrate(t)) continue;
+                if (pl.inSpawn(t.getLocation()) && !pl.admin(p)) continue;
                 t.breakNaturally(tool);
             }
         }
@@ -112,7 +145,8 @@ public class Events implements Listener {
         if (e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         Block b = e.getClickedBlock();
         if (b == null) return;
-        if (!pl.isCrate(b)) {
+        Data.CrateBlock cb = pl.crateAt(b);
+        if (cb == null) {
             if (b.getType() == Material.ENDER_CHEST) {
                 Player ep = e.getPlayer();
                 if (ep.isSneaking() && !ep.getInventory().getItemInMainHand().getType().isAir()) return;
@@ -126,32 +160,40 @@ public class Events implements Listener {
         e.setCancelled(true);
         if (e.getHand() != EquipmentSlot.HAND) return;
         Player p = e.getPlayer();
+        Data.Crate crate = pl.data.crateTypes.get(cb.type);
+        if (crate == null) return;
         ItemStack h = p.getInventory().getItemInMainHand();
-        if (!pl.isKey(h)) { p.sendMessage(LS.deserialize("&cYou need a crate key! &7(/crate buy = 25 gems)")); return; }
+        String kt = pl.keyType(h);
+        if (kt == null || !kt.equals(crate.name)) {
+            p.sendMessage(LS.deserialize("&cYou need a " + crate.color + ICEsmp.cap(crate.name) + " Key&c! &7(/crate buy " + crate.name + ")"));
+            pl.gui.openCratePreview(p, crate.name);
+            return;
+        }
         h.setAmount(h.getAmount() - 1);
-        reward(p);
+        reward(p, crate);
     }
 
-    private void reward(Player p) {
+    private void reward(Player p, Data.Crate crate) {
         ThreadLocalRandom rnd = ThreadLocalRandom.current();
         Data.PD pd = pl.data.get(p.getUniqueId());
-        if (!pl.data.crateLoot.isEmpty()) {
-            ItemStack won = pl.data.crateLoot.get(rnd.nextInt(pl.data.crateLoot.size())).clone();
+        if (!crate.loot.isEmpty()) {
+            ItemStack won = crate.loot.get(rnd.nextInt(crate.loot.size())).clone();
             ICEsmp.give(p, won);
             p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
             p.sendMessage(LS.deserialize("&6&lCRATE &7\u00bb You won &f" + won.getAmount() + "x " + won.getType().name().toLowerCase().replace('_', ' ')));
             return;
         }
+        double m = crate.mult;
         int r = rnd.nextInt(100);
         String msg;
-        if (r < 35) { int m = 5000 + rnd.nextInt(10001); pd.money += m; msg = "$" + ICEsmp.fmt(m); }
-        else if (r < 60) { int g = 10 + rnd.nextInt(21); pd.gems += g; msg = g + " gems"; }
-        else if (r < 75) { ICEsmp.give(p, new ItemStack(Material.DIAMOND, 8)); msg = "8 diamonds"; }
+        if (r < 35) { int v = (int) ((5000 + rnd.nextInt(10001)) * m); pd.money += v; msg = "$" + ICEsmp.fmt(v); }
+        else if (r < 60) { int g = (int) ((10 + rnd.nextInt(21)) * m); pd.gems += g; msg = g + " gems"; }
+        else if (r < 75) { int n = Math.min(64, (int) (8 * m)); ICEsmp.give(p, new ItemStack(Material.DIAMOND, n)); msg = n + " diamonds"; }
         else if (r < 85) { ICEsmp.give(p, pl.drill()); msg = "a Drill!"; }
-        else if (r < 95) { ICEsmp.give(p, new ItemStack(Material.ENCHANTED_GOLDEN_APPLE, 1)); msg = "an enchanted golden apple"; }
-        else { ICEsmp.give(p, new ItemStack(Material.NETHERITE_INGOT, 4)); msg = "4 netherite ingots!"; }
+        else if (r < 95) { int n = (int) Math.max(1, m / 2); ICEsmp.give(p, new ItemStack(Material.ENCHANTED_GOLDEN_APPLE, n)); msg = n + " enchanted golden apple(s)"; }
+        else { int n = (int) Math.max(2, 2 * m); ICEsmp.give(p, new ItemStack(Material.NETHERITE_INGOT, Math.min(n, 64))); msg = n + " netherite ingots!"; }
         p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
-        p.sendMessage(LS.deserialize("&6&lCRATE &7» You won &f" + msg));
+        p.sendMessage(LS.deserialize("&6&lCRATE &7\u00bb You won &f" + msg));
     }
 
     // ---------- movement: afk + basic anticheat ----------

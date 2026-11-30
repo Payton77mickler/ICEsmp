@@ -40,6 +40,7 @@ public class ICEsmp extends JavaPlugin {
     public Data data;
     public Gui gui;
     public Combat combat;
+    public Boards lbs;
     public NamespacedKey drillKey, keyKey;
     public final Set<UUID> vanished = new HashSet<>();
     public final Set<UUID> afk = new HashSet<>();
@@ -59,6 +60,7 @@ public class ICEsmp extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new Events(this), this);
         combat = new Combat(this);
         getServer().getPluginManager().registerEvents(combat, this);
+        lbs = new Boards(this);
         Cmds cmds = new Cmds(this);
         for (String n : Cmds.NAMES) {
             PluginCommand pc = getCommand(n);
@@ -67,7 +69,7 @@ public class ICEsmp extends JavaPlugin {
         Bukkit.getScheduler().runTaskTimer(this, this::tick, 20L, 20L);
         Bukkit.getScheduler().runTaskTimer(this, () -> data.save(), 6000L, 6000L);
         // keyall every 30 minutes
-        Bukkit.getScheduler().runTaskTimer(this, () -> keyAll(1, "&b30-minute reward"), 36000L, 36000L);
+        Bukkit.getScheduler().runTaskTimer(this, () -> { if (!data.crateTypes.isEmpty()) keyAll(data.crateTypes.keySet().iterator().next(), 1, "&b30-minute reward"); }, 36000L, 36000L);
         for (Player p : Bukkit.getOnlinePlayers()) { data.get(p.getUniqueId()); lastMove.put(p.getUniqueId(), System.currentTimeMillis()); applyRank(p); }
     }
 
@@ -85,6 +87,15 @@ public class ICEsmp extends JavaPlugin {
 
     public boolean admin(CommandSender s) {
         return s.isOp() || (s instanceof Player p && (rank(p.getUniqueId()).key().equals("owner") || rank(p.getUniqueId()).key().equals("cowner")));
+    }
+
+    /** True if the location is inside the protected spawn area. */
+    public boolean inSpawn(Location l) {
+        Location s = data.spawn;
+        if (s == null || l.getWorld() == null || !l.getWorld().equals(s.getWorld())) return false;
+        double dx = l.getX() - s.getX(), dz = l.getZ() - s.getZ(), dy = l.getY() - s.getY();
+        if (dy < -6 || dy > 32) return false;
+        return data.spawnBuilt ? (dx >= -26 && dx <= 26 && dz >= -52 && dz <= 6) : (Math.abs(dx) <= 16 && Math.abs(dz) <= 16);
     }
 
     /** Only op / Owner can hand out Owner and Co-Owner. */
@@ -105,6 +116,7 @@ public class ICEsmp extends JavaPlugin {
             UUID id = p.getUniqueId();
             Data.PD d = data.get(id);
             d.playtime++;
+            d.name = p.getName();
             Long lm = lastMove.get(id);
             if (lm != null && now - lm > 300_000L && afk.add(id)) p.sendMessage(LS.deserialize("&7You are now AFK."));
             if (afk.contains(id) && ticks % 30 == 0) {
@@ -126,11 +138,11 @@ public class ICEsmp extends JavaPlugin {
             sb = Bukkit.getScoreboardManager().getNewScoreboard();
             Objective o = sb.registerNewObjective("ss", Criteria.DUMMY, LS.deserialize("&b&lICESMP"));
             o.setDisplaySlot(DisplaySlot.SIDEBAR);
-            for (int i = 0; i < 8; i++) {
+            for (int i = 0; i < 9; i++) {
                 Team t = sb.registerNewTeam("l" + i);
                 String entry = "\u00a7" + Integer.toHexString(i) + "\u00a7r";
                 t.addEntry(entry);
-                o.getScore(entry).setScore(8 - i);
+                o.getScore(entry).setScore(9 - i);
             }
             boards.put(p.getUniqueId(), sb);
         }
@@ -142,15 +154,18 @@ public class ICEsmp extends JavaPlugin {
             "&cKills: &f" + d.kills,
             "&6Deaths: &f" + d.deaths,
             "&eTime: &f" + time(d.playtime),
+            "&bPing: &f" + p.getPing() + "ms",
             "&7&m--------------"
         };
         for (int i = 0; i < lines.length; i++) sb.getTeam("l" + i).prefix(LS.deserialize(lines[i]));
         if (p.getScoreboard() != sb) p.setScoreboard(sb);
     }
 
-    public void keyAll(int amount, String reason) {
-        for (Player p : Bukkit.getOnlinePlayers()) give(p, crateKey(amount));
-        Bukkit.broadcast(LS.deserialize("&6&lKEYALL &7\u00bb Everyone got &e" + amount + " crate key(s)&7! (" + reason + "&7)"));
+    public static String cap(String s) { return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1); }
+
+    public void keyAll(String type, int amount, String reason) {
+        for (Player p : Bukkit.getOnlinePlayers()) give(p, crateKey(type, amount));
+        Bukkit.broadcast(LS.deserialize("&6&lKEYALL &7\u00bb Everyone got &e" + amount + " " + cap(type) + " key(s)&7! (" + reason + "&7)"));
     }
 
     public ItemStack spawnerItem(EntityType t, String name, int amount) {
@@ -194,24 +209,37 @@ public class ICEsmp extends JavaPlugin {
         return it != null && it.hasItemMeta() && it.getItemMeta().getPersistentDataContainer().has(drillKey, PersistentDataType.BYTE);
     }
 
-    public ItemStack crateKey(int amount) {
-        ItemStack s = item(Material.TRIPWIRE_HOOK, "&e&lCrate Key", "&7Right-click a crate");
+    public ItemStack crateKey(String type, int amount) {
+        Data.Crate c = data.crateTypes.get(type);
+        String disp = c != null ? c.color + "&l" + cap(type) + " Key" : "&e&lCrate Key";
+        ItemStack s = item(Material.TRIPWIRE_HOOK, disp, "&7Right-click a " + cap(type) + " crate");
         ItemMeta im = s.getItemMeta();
-        im.getPersistentDataContainer().set(keyKey, PersistentDataType.BYTE, (byte) 1);
+        im.getPersistentDataContainer().set(keyKey, PersistentDataType.STRING, type);
         s.setItemMeta(im);
         s.setAmount(amount);
         return s;
     }
 
-    public boolean isKey(ItemStack it) {
-        return it != null && it.hasItemMeta() && it.getItemMeta().getPersistentDataContainer().has(keyKey, PersistentDataType.BYTE);
+    /** Crate name this key opens, or null if not a key. Old (pre-5.6) keys open "common". */
+    public String keyType(ItemStack it) {
+        if (it == null || !it.hasItemMeta()) return null;
+        var pdc = it.getItemMeta().getPersistentDataContainer();
+        if (pdc.has(keyKey, PersistentDataType.STRING)) return pdc.get(keyKey, PersistentDataType.STRING);
+        if (pdc.has(keyKey, PersistentDataType.BYTE)) return "common";
+        return null;
     }
 
-    public boolean isCrate(Block b) {
-        for (Location l : data.crates)
-            if (l.getWorld() != null && l.getWorld().equals(b.getWorld()) && l.getBlockX() == b.getX() && l.getBlockY() == b.getY() && l.getBlockZ() == b.getZ()) return true;
-        return false;
+    public boolean isKey(ItemStack it) { return keyType(it) != null; }
+
+    public Data.CrateBlock crateAt(Block b) {
+        for (Data.CrateBlock cb : data.crateBlocks) {
+            Location l = cb.loc;
+            if (l.getWorld() != null && l.getWorld().equals(b.getWorld()) && l.getBlockX() == b.getX() && l.getBlockY() == b.getY() && l.getBlockZ() == b.getZ()) return cb;
+        }
+        return null;
     }
+
+    public boolean isCrate(Block b) { return crateAt(b) != null; }
 
     public static int count(Player p, Material m) {
         int n = 0;

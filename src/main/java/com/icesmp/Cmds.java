@@ -21,7 +21,7 @@ public class Cmds implements CommandExecutor, TabCompleter {
     public static final String[] NAMES = {
         "shop", "sell", "ah", "order", "settings", "bal", "pay", "eco", "ban", "unban", "rank", "drill", "crate",
         "tpa", "tpahere", "tpaccept", "tpdeny", "tpaauto", "ec", "chest", "invsee", "ecsee", "rtp", "afk",
-        "sethome", "home", "delhome", "nv", "vanish", "spawnfakestash", "keyall", "spawners", "menu", "spawn", "spawncreate", "setspawn"
+        "sethome", "home", "delhome", "nv", "vanish", "spawnfakestash", "keyall", "spawners", "menu", "spawn", "spawncreate", "setspawn", "leaderboard", "top"
     };
 
     private record Req(UUID from, boolean here, long time) {}
@@ -201,47 +201,81 @@ public class Cmds implements CommandExecutor, TabCompleter {
             case "crate" -> {
                 String sub = a.length > 0 ? a[0].toLowerCase() : "";
                 switch (sub) {
+                    case "" -> pl.gui.openCrates(p);
+                    case "list" -> { return msg(p, "&7Crates: &f" + String.join(", ", d.crateTypes.keySet())); }
+                    case "create" -> {
+                        if (!pl.staff(p)) return no(p);
+                        String nm = a.length > 1 ? a[1].toLowerCase() : "";
+                        Integer pr = a.length > 2 ? num(a[2]) : Integer.valueOf(25);
+                        if (!nm.matches("[a-z0-9_]{1,16}") || d.crateTypes.containsKey(nm) || pr == null || pr < 0)
+                            return msg(p, "&cUsage: /crate create <newname> [keyPriceInGems]");
+                        String[] cols = {"&e", "&b", "&d", "&6", "&a", "&c", "&9"};
+                        d.addCrate(nm, cols[d.crateTypes.size() % cols.length], pr, 1);
+                        return msg(p, "&aCreated crate '" + nm + "'. Now: &f/crate loot " + nm + " &a, then &f/crate summon " + nm);
+                    }
+                    case "delete" -> {
+                        if (!pl.staff(p)) return no(p);
+                        String nm = a.length > 1 ? a[1].toLowerCase() : "";
+                        if (d.crateTypes.remove(nm) == null) return msg(p, "&cNo such crate.");
+                        d.crateBlocks.removeIf(cb -> cb.type.equals(nm));
+                        return msg(p, "&eDeleted crate '" + nm + "'. Placed blocks of it stop working (remove them with /crate remove first next time).");
+                    }
+                    case "price" -> {
+                        if (!pl.staff(p)) return no(p);
+                        Data.Crate cr = a.length > 1 ? d.crateTypes.get(a[1].toLowerCase()) : null;
+                        Integer pr = a.length > 2 ? num(a[2]) : null;
+                        if (cr == null || pr == null || pr < 0) return msg(p, "&cUsage: /crate price <crate> <gems>");
+                        cr.price = pr;
+                        return msg(p, "&a" + ICEsmp.cap(cr.name) + " key now costs " + pr + " gems.");
+                    }
                     case "summon" -> {
                         if (!pl.staff(p)) return no(p);
+                        Data.Crate cr = a.length > 1 ? d.crateTypes.get(a[1].toLowerCase()) : null;
+                        if (cr == null) return msg(p, "&cUsage: /crate summon <crate>  &7Crates: &f" + String.join(", ", d.crateTypes.keySet()));
                         Block t = p.getTargetBlockExact(6);
                         Block at = t != null ? t.getRelative(BlockFace.UP) : p.getLocation().getBlock();
                         at.setType(Material.ENDER_CHEST);
-                        pl.data.crates.add(at.getLocation());
+                        d.crateBlocks.add(new Data.CrateBlock(at.getLocation(), cr.name));
                         at.getWorld().spawn(at.getLocation().add(0.5, 1.0, 0.5), ArmorStand.class, as -> {
                             as.setInvisible(true); as.setMarker(true); as.setGravity(false);
-                            as.customName(LS.deserialize("&b&lCRATE &7- right-click with key"));
+                            as.customName(LS.deserialize(cr.color + "&l" + ICEsmp.cap(cr.name).toUpperCase() + " CRATE &7- right-click with key"));
                             as.setCustomNameVisible(true);
                         });
-                        return msg(p, "&aCrate summoned.");
+                        return msg(p, "&a" + ICEsmp.cap(cr.name) + " crate summoned.");
                     }
                     case "remove" -> {
                         if (!pl.staff(p)) return no(p);
                         Block t = p.getTargetBlockExact(6);
-                        if (t == null || !pl.isCrate(t)) return msg(p, "&cLook at a crate.");
-                        pl.data.crates.removeIf(l -> l.getWorld().equals(t.getWorld()) && l.getBlockX() == t.getX() && l.getBlockY() == t.getY() && l.getBlockZ() == t.getZ());
+                        Data.CrateBlock cb = t == null ? null : pl.crateAt(t);
+                        if (cb == null) return msg(p, "&cLook at a crate.");
+                        d.crateBlocks.remove(cb);
                         t.getWorld().getNearbyEntities(t.getLocation().add(0.5, 1, 0.5), 1, 1, 1).stream().filter(en -> en instanceof ArmorStand).forEach(org.bukkit.entity.Entity::remove);
                         t.setType(Material.AIR);
                         return msg(p, "&aCrate removed.");
                     }
                     case "loot" -> {
                         if (!pl.staff(p)) return no(p);
-                        pl.gui.openCrateLoot(p);
+                        if (a.length < 2 || !d.crateTypes.containsKey(a[1].toLowerCase())) return msg(p, "&cUsage: /crate loot <crate>  &7Crates: &f" + String.join(", ", d.crateTypes.keySet()));
+                        pl.gui.openCrateLoot(p, a[1].toLowerCase());
                     }
                     case "key" -> {
                         if (!pl.staff(p)) return no(p);
-                        Player t = a.length > 1 ? Bukkit.getPlayerExact(a[1]) : p;
-                        Integer amt = a.length > 2 ? num(a[2]) : Integer.valueOf(1);
-                        if (t == null || amt == null || amt <= 0) return msg(p, "&cUsage: /crate key [player] [amount]");
-                        ICEsmp.give(t, pl.crateKey(amt));
-                        return msg(p, "&aGave " + amt + " key(s) to " + t.getName());
+                        String nm = a.length > 1 ? a[1].toLowerCase() : "";
+                        Player t = a.length > 2 ? Bukkit.getPlayerExact(a[2]) : p;
+                        Integer amt = a.length > 3 ? num(a[3]) : Integer.valueOf(1);
+                        if (!d.crateTypes.containsKey(nm) || t == null || amt == null || amt <= 0) return msg(p, "&cUsage: /crate key <crate> [player] [amount]");
+                        ICEsmp.give(t, pl.crateKey(nm, amt));
+                        return msg(p, "&aGave " + amt + " " + nm + " key(s) to " + t.getName());
                     }
                     case "buy" -> {
-                        if (pd.gems < 25) return msg(p, "&cA key costs 25 gems.");
-                        pd.gems -= 25;
-                        ICEsmp.give(p, pl.crateKey(1));
-                        return msg(p, "&aBought a crate key for 25 gems.");
+                        Data.Crate cr = a.length > 1 ? d.crateTypes.get(a[1].toLowerCase()) : null;
+                        if (cr == null) { pl.gui.openCrates(p); return true; }
+                        if (pd.gems < cr.price) return msg(p, "&cA " + ICEsmp.cap(cr.name) + " key costs " + cr.price + " gems.");
+                        pd.gems -= cr.price;
+                        ICEsmp.give(p, pl.crateKey(cr.name, 1));
+                        return msg(p, "&aBought a " + ICEsmp.cap(cr.name) + " key for " + cr.price + " gems.");
                     }
-                    default -> { return msg(p, "&cUsage: /crate <summon|remove|loot|key|buy>"); }
+                    default -> { return msg(p, "&cUsage: /crate [list|create|delete|price|summon|remove|loot|key|buy]"); }
                 }
             }
 
@@ -341,9 +375,11 @@ public class Cmds implements CommandExecutor, TabCompleter {
             }
             case "keyall" -> {
                 if (!pl.staff(p)) return no(p);
-                Integer amt = a.length > 0 ? num(a[0]) : Integer.valueOf(1);
-                if (amt == null || amt <= 0 || amt > 64) return msg(p, "&cUsage: /keyall [amount 1-64]");
-                pl.keyAll(amt, "&7by " + p.getName());
+                String type = a.length > 0 ? a[0].toLowerCase() : "";
+                Integer amt = a.length > 1 ? num(a[1]) : Integer.valueOf(1);
+                if (!d.crateTypes.containsKey(type) || amt == null || amt <= 0 || amt > 64)
+                    return msg(p, "&cUsage: /keyall <crate> [amount 1-64]  &7Crates: &f" + String.join(", ", d.crateTypes.keySet()));
+                pl.keyAll(type, amt, "&7by " + p.getName());
             }
             case "spawn" -> {
                 if (pl.data.spawn == null) return msg(p, "&cSpawn isn't set yet. Staff: /spawncreate or /setspawn");
@@ -353,6 +389,7 @@ public class Cmds implements CommandExecutor, TabCompleter {
             case "setspawn" -> {
                 if (!pl.staff(p)) return no(p);
                 pl.data.spawn = p.getLocation();
+                pl.data.spawnBuilt = false;
                 p.getWorld().setSpawnLocation(p.getLocation());
                 return msg(p, "&aSpawn set here.");
             }
@@ -363,9 +400,42 @@ public class Cmds implements CommandExecutor, TabCompleter {
                 sb.start(pl, () -> {
                     Location sp = sb.spawnPoint();
                     pl.data.spawn = sp;
+                    pl.data.spawnBuilt = true;
                     sp.getWorld().setSpawnLocation(sp);
                     p.sendMessage(LS.deserialize("&aSpawn built! Use &f/spawn &ato come back."));
                 });
+            }
+            case "top" -> pl.gui.openTop(p);
+            case "leaderboard" -> {
+                if (!pl.staff(p)) return no(p);
+                String sub = a.length > 0 ? a[0].toLowerCase() : "";
+                switch (sub) {
+                    case "create" -> {
+                        String stat = a.length > 1 ? a[1].toLowerCase() : "";
+                        if (!Boards.TITLES.containsKey(stat)) return msg(p, "&cUsage: /leaderboard create <" + String.join("|", Boards.TITLES.keySet()) + ">");
+                        Data.Board b = new Data.Board();
+                        b.id = d.nextId++;
+                        b.loc = p.getEyeLocation().add(p.getLocation().getDirection().multiply(2));
+                        b.stat = stat;
+                        d.boards.add(b);
+                        pl.lbs.update();
+                        return msg(p, "&aLeaderboard '" + stat + "' placed in front of you. Updates every 30s.");
+                    }
+                    case "remove" -> {
+                        Data.Board near = null; double best = 8;
+                        for (Data.Board b : d.boards) {
+                            if (b.loc.getWorld() == null || !b.loc.getWorld().equals(p.getWorld())) continue;
+                            double dist = b.loc.distance(p.getLocation());
+                            if (dist < best) { best = dist; near = b; }
+                        }
+                        if (near == null) return msg(p, "&cStand within 8 blocks of a leaderboard.");
+                        pl.lbs.removeEntity(near);
+                        d.boards.remove(near);
+                        return msg(p, "&aLeaderboard removed.");
+                    }
+                    case "list" -> { return msg(p, "&7Leaderboards placed: &f" + d.boards.size()); }
+                    default -> { return msg(p, "&cUsage: /leaderboard <create <stat> | remove | list>"); }
+                }
             }
             case "spawners" -> pl.gui.openSpawners(p);
             case "menu" -> pl.gui.openHub(p);
@@ -387,7 +457,9 @@ public class Cmds implements CommandExecutor, TabCompleter {
         List<String> opts = null;
         if (a.length == 1) {
             switch (n) {
-                case "crate" -> opts = List.of("summon", "remove", "loot", "key", "buy");
+                case "crate" -> opts = List.of("list", "create", "delete", "price", "summon", "remove", "loot", "key", "buy");
+                case "leaderboard" -> opts = List.of("create", "remove", "list");
+                case "keyall" -> opts = new ArrayList<>(d.crateTypes.keySet());
                 case "order" -> opts = List.of("create", "collect", "cancel");
                 case "rank" -> opts = List.of("set", "list");
                 case "eco" -> opts = List.of("give", "take", "set");
@@ -395,6 +467,10 @@ public class Cmds implements CommandExecutor, TabCompleter {
                 case "ah" -> opts = List.of("sell");
                 default -> { }
             }
+        } else if (a.length == 2 && n.equals("crate") && !a[0].equalsIgnoreCase("create")) {
+            opts = new ArrayList<>(d.crateTypes.keySet());
+        } else if (a.length == 2 && n.equals("leaderboard") && a[0].equalsIgnoreCase("create")) {
+            opts = new ArrayList<>(Boards.TITLES.keySet());
         } else if (a.length == 3 && n.equals("rank")) {
             opts = new ArrayList<>(ICEsmp.RANKS.keySet());
         }
